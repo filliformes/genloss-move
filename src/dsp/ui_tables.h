@@ -37,7 +37,7 @@ static const char CHAIN_PARAMS[] =
     "{\"key\":\"release\",\"name\":\"Release\",\"short_name\":\"REL\",\"type\":\"float\",\"min\":0,\"max\":1,\"step\":0.01,\"default\":0.5,\"viz\":false},"
     "{\"key\":\"sustain\",\"name\":\"Sustain\",\"short_name\":\"SUST\",\"type\":\"float\",\"min\":0,\"max\":1,\"step\":0.01,\"default\":0,\"viz\":false},"
     "{\"key\":\"noise_gate\",\"name\":\"Noise Gate\",\"short_name\":\"GATE\",\"type\":\"enum\",\"options\":[\"Off\",\"On\"],\"default\":\"On\",\"viz\":{\"kind\":\"switch\"}},"
-    "{\"key\":\"spread\",\"name\":\"Spread\",\"short_name\":\"SPRD\",\"type\":\"float\",\"min\":0,\"max\":1,\"step\":0.01,\"default\":0},"
+    "{\"key\":\"spread\",\"name\":\"Spread\",\"short_name\":\"SPRD\",\"type\":\"float\",\"min\":0,\"max\":1,\"step\":0.01,\"default\":0.25},"
     "{\"key\":\"drops\",\"name\":\"Drops\",\"short_name\":\"DROPS\",\"type\":\"enum\",\"options\":[\"Off\",\"On\"],\"default\":\"Off\",\"viz\":{\"kind\":\"switch\"}},"
     "{\"key\":\"snags\",\"name\":\"Snags\",\"short_name\":\"SNAGS\",\"type\":\"enum\",\"options\":[\"Off\",\"On\"],\"default\":\"Off\",\"viz\":{\"kind\":\"switch\"}},"
     "{\"key\":\"dry_type\",\"name\":\"Dry Type\",\"short_name\":\"DRY\",\"type\":\"enum\",\"options\":[\"Clean\",\"Chorus\"],\"default\":\"Clean\"},"

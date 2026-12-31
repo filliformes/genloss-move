@@ -203,6 +203,10 @@ static int knob_text(const inst_t *s, int id, char *buf, int buf_len) {
         else         snprintf(tmp, sizeof tmp, "BP>HP %d%%", (pc - 50) * 2);
         break;
     }
+    case GL_SPREAD:
+        if (f <= 0.0f) return serve_str(buf, buf_len, "Mono");
+        snprintf(tmp, sizeof tmp, "%.0f%%", f * 100.0f);
+        break;
     case GL_CLASSIC:
         if (f <= 0.0f) return serve_str(buf, buf_len, "Off");
         snprintf(tmp, sizeof tmp, "%.1f kHz", gl_rate_hz(f) * 0.001f);
@@ -271,6 +275,9 @@ static void set_state(inst_t *s, const char *json) {
             set_value(s, id, v);
         else if ((id == GL_DROPS || id == GL_SNAGS) && state_get(json, "age", v, sizeof v))
             gl_set(s->e, id, 1.0f);     /* saved before these two existed: old tape always failed then */
+    /* before 0.3.0 Spread started where the sound is stereo, which is now 25 % */
+    if (state_get(json, "spread", v, sizeof v) && !state_get(json, "format", v, sizeof v))
+        gl_set(s->e, GL_SPREAD, 0.25f + 0.75f * gl_get(s->e, GL_SPREAD));
     /* only the label: loading it here would undo the knobs turned since */
     int i = state_get(json, "preset", v, sizeof v) ? find_preset(v) : -1;
     s->preset = i >= 0 ? i : match_preset(s);
@@ -286,7 +293,7 @@ static int get_state(const inst_t *s, char *buf, int buf_len) {
         if (w < 0 || w >= buf_len - n) return -1;
         n += w;
     }
-    int w = snprintf(buf + n, (size_t)(buf_len - n), ",\"preset\":\"%s\"}", PRESETS[s->preset].name);
+    int w = snprintf(buf + n, (size_t)(buf_len - n), ",\"preset\":\"%s\",\"format\":\"2\"}", PRESETS[s->preset].name);
     return w < 0 || w >= buf_len - n ? -1 : n + w;
 }
 
@@ -335,7 +342,7 @@ static void randomize(inst_t *s) {
     roll(s, GL_ATTACK, 0.20f, 0.85f);
     roll(s, GL_RELEASE, 0.15f, 0.75f);
 
-    maybe(s, GL_SPREAD, 0.5f, 0.20f, 1.0f);
+    if (chance(s, 0.5f)) roll(s, GL_SPREAD, 0.40f, 1.0f); else gl_set(e, GL_SPREAD, 0.25f);     /* never mono by surprise */
     gl_set(e, GL_DRY, chance(s, 0.25f) ? 1.0f : 0.0f);
     maybe(s, GL_CLASSIC, 0.25f, 0.10f, 0.65f);                                  /* 18 to 4 kHz */
 }

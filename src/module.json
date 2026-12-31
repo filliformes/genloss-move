@@ -2,7 +2,7 @@
   "id": "genloss",
   "name": "GenLoss",
   "abbrev": "GENLOS",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "Cassette wear, hiss, crackle, band-pass filter and a pumping compressor",
   "author": "Filliformes",
   "license": "MIT",
@@ -287,7 +287,7 @@
         "min": 0,
         "max": 1,
         "step": 0.01,
-        "default": 0
+        "default": 0.25
       },
       {
         "key": "drops",

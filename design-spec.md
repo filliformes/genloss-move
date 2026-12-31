@@ -122,6 +122,10 @@ the 16 knobs; a sweep leaves no slot for it), vibrato, rotary, delays and reverb
   Tried and dropped: an instant limiter and a soft knee, 6 to 10 dB worse. Cost: 1.5 ms of delay, except at Mix 0 with the filter open.
 - Still true: Sustain lifts what is quiet, so the tail of a lo-fi sample and its own grit come up by as much as 14 dB. That is the compressor.
 
+- **Spread at 0 is fully mono** (0.3.0, second feedback: stereo from an effect before it still came through). The tape gets the middle of the two sides; the
+  dry part of Mix keeps the input as it came. If this had been the default, adding GenLoss would turn a stereo track mono, so the old range now starts at 25 %:
+  new = 25 + 0.75 x old. 25 % is the default and sounds as 0 did. State carries `"format":"2"`; older sets are converted when loaded.
+
 ## DSP review (2026-12-30, an independent reader plus our own probes)
 
 Fixed, each with a case in `tests/probe.c` that fails on the engine before it. Held sounds are the same (13 presets, below a tenth of a 16-bit step), except

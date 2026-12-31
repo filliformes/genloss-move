@@ -14,7 +14,7 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-VERSION = "0.2.0"
+VERSION = "0.3.0"
 MIN_HOST = "1.9.0"   # same value in the Schwung catalog
 DESCRIPTION = "Cassette wear, hiss, crackle, band-pass filter and a pumping compressor"
 

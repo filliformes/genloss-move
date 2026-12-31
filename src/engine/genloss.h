@@ -28,7 +28,7 @@ extern "C" {
  X(RELEASE,   "release",    "Release",    0, 1, 0.50f, 0.01f,    0) \
  X(SUSTAIN,   "sustain",    "Sustain",    0, 1, 0, 0.01f,        0) \
  X(GATE,      "noise_gate", "Noise Gate", 0, 1, 1, 1,            "Off|On") \
- X(SPREAD,    "spread",     "Spread",     0, 1, 0, 0.01f,        0) \
+ X(SPREAD,    "spread",     "Spread",     0, 1, 0.25f, 0.01f,        0) \
  X(DROPS,     "drops",      "Drops",      0, 1, 0, 1,            "Off|On") \
  X(SNAGS,     "snags",      "Snags",      0, 1, 0, 1,            "Off|On") \
  X(DRY,       "dry_type",   "Dry Type",   0, 1, 0, 1,            "Clean|Chorus") \

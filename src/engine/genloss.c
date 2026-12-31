@@ -29,6 +29,7 @@
 #define MAX_SWING 0.040f                /* s: the furthest the wow may pull the sound back */
 #define SPREAD_S  0.0015f               /* s: the furthest Spread moves one side by itself */
 #define MELLO_TRIM 0.84f                /* Gain Type "Mello": -1.5 dB, its bass makes a beat that much louder */
+#define STEREO    0.25f                 /* Spread: below, the tape narrows to mono; above, the two sides come apart */
 #define CEILING   0.9f                  /* -0.9 dBFS: where the limiter holds the peaks */
 #define AHEAD     64                    /* 1.5 ms: how early it sees them; the sound comes out that much later */
 #define ONE       (1 << 24)             /* its gain is added up in whole numbers, so that the sums never drift */
@@ -143,6 +144,7 @@ struct genloss {
     /* gain and tape curve */
     ramp_t g_in, g_out, od, od_k, od_b, od_rest, od_m, tm;
     float tk, tb, trest;
+    ramp_t mono;                        /* 1 = one track of tape for both sides */
     ramp_t lift, soft;                  /* Gain Type "Mello": its bass lift and its soft treble */
     bqc_t liftc; bq_t lifts[2];
     float soft_a, softs[2];
@@ -305,6 +307,7 @@ static void control(genloss_t *e) {
     /* Transport. Depth is in cents, so Speed does not change it. New tape swings regularly, old tape wanders. */
     float still = s[GL_DRY], mix = s[GL_MIX] + (1.0f - s[GL_MIX]) * still;     /* Chorus: all of it is tape, at full depth */
     aim(&e->move, 1.0f + (s[GL_MIX] - 1.0f) * still, land);
+    aim(&e->mono, clampf(1.0f - s[GL_SPREAD] / STEREO, 0, 1), land);
     e->move_g = 1.0f + e->move.v * (1.0f - e->move.v);      /* +2 dB half way, where the two partly cancel */
     float cw = 80.0f * powf(s[GL_WOW], 1.6f) * mix, cf = 25.0f * powf(s[GL_FLUTTER], 1.4f) * mix;
     float step = 0.010f * dt;                           /* 1 % of speed: turning Wow or Age bends the pitch only a little */
@@ -329,7 +332,7 @@ static void control(genloss_t *e) {
     float flu = even * ((1 - r) * sinf(2 * PI * e->ph_f) + 2.1f * r * ff);
 
     /* Failures: only past 38 years. Spread gives the right side its own. */
-    float f = clampf((s[GL_AGE] - 38.0f) / 22.0f, 0, 1) * 0.75f, fd = f * s[GL_DROPS], fs = f * s[GL_SNAGS], sp = s[GL_SPREAD];
+    float f = clampf((s[GL_AGE] - 38.0f) / 22.0f, 0, 1) * 0.75f, fd = f * s[GL_DROPS], fs = f * s[GL_SNAGS], sp = clampf((s[GL_SPREAD] - STEREO) / (1.0f - STEREO), 0, 1);
     float dg[2], own[2];
     dg[0] = failures(&e->fail[0], &e->rng, fd, fs, mix, dt);
     dg[1] = failures(&e->fail[1], &e->rng2, fd, fs, mix, dt);
@@ -443,7 +446,11 @@ static void run(genloss_t *e, const float *il, const float *ir, float *ol, float
             bqc_t *q = &e->eqc[k]; const bqc_t *d = &e->eq_inc[k];
             q->b0 += d->b0; q->b1 += d->b1; q->b2 += d->b2; q->a1 += d->a1; q->a2 += d->a2;
         }
-        for (int c = 0; c < 2; c++) { e->ring[c][w] = tape(e, c, x[c]); e->ring[2 + c][w] = x[c]; }
+        const float mono = run1(&e->mono), mid = 0.5f * (x[0] + x[1]);          /* only the tape: Mix still brings back the input as it came */
+        for (int c = 0; c < 2; c++) {
+            e->ring[c][w] = tape(e, c, mono >= 1.0f ? mid : x[c] + (mid - x[c]) * mono);
+            e->ring[2 + c][w] = x[c];
+        }
 
         e->am += e->am_inc;
         float det = 0.0f, held = -1.0f;

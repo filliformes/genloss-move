@@ -34,7 +34,7 @@ Page 3, **Settings**. At these defaults it changes nothing:
 | | Knob | Range | Default |
 |---|---|---|---|
 | 1 | Noise Gate | On, Off; fades the hiss out after the sound stops | On |
-| 2 | Spread | 0-100 %; left and right wobble, fail and hiss apart, a mono sound moves. At 0 the noise and crackle are mono | 0 |
+| 2 | Spread | 0 = everything mono, like one tape track; 25 % = stereo as it came in, with mono noise; above, left and right wobble, fail and hiss apart | 25 % |
 | 3 | Drops | On, Off; the dropouts of tape past 40 years | Off |
 | 4 | Snags | On, Off; the pitch snags of tape past 40 years | Off |
 | 5 | Dry Type | Clean, Chorus: Mix then blends in the same tape without its wobble | Clean |
@@ -50,6 +50,7 @@ Good to know:
 - To make it pump: raise Sustain. The filter comes last, so the kick can be filtered out and the music still pumps.
 - The sound comes out 1.5 ms late, so that the limiter at the end can see a peak coming. Wow delays it a little more. With Mix at 0 and the filter open it is
   the untouched input, not late.
+- LP-BP-HP around 10 % with Cutoff open is a low cut at about 35 Hz.
 - Randomize has no undo: save what you like first.
 
 ## Build

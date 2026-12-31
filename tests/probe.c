@@ -199,7 +199,7 @@ static void c_events(void) {
 static void c_spread(void) {
     puts("spread, mono input, no noise: sides differ (rms, dB below the sound), balance L-R, share of time one side is 6 dB louder");
     int n = FS * 40; float *x = buf(n), *l = buf(n), *r = buf(n); pink(x, n, .1);
-    float A[6][3] = {{0, 12, .3f}, {.3f, 12, .3f}, {1, 12, .3f}, {1, 12, 1}, {0, 55, .15f}, {1, 55, .15f}}; double far[6], same[6], bal = 0;
+    float A[6][3] = {{.25f, 12, .3f}, {.475f, 12, .3f}, {1, 12, .3f}, {1, 12, 1}, {.25f, 55, .15f}, {1, 55, .15f}}; double far[6], same[6], bal = 0;
     for (int k = 0; k < 6; k++) {
         genloss_t *e = plain(); gl_set(e, GL_SPREAD, A[k][0]); gl_set(e, GL_AGE, A[k][1]); gl_set(e, GL_WOW, A[k][2]); gl_reset(e); go(e, x, l, r, n);
         double d = 0, a = 0, b = 0; int w = 0, m = 0; for (int i = FS; i < n - 128; i++) d += (l[i] - r[i]) * (l[i] - r[i]);
@@ -207,7 +207,7 @@ static void c_spread(void) {
         same[k] = d; far[k] = 100. * w / m; bal = fmax(bal, fabs(10 * log10(a / b)));
         printf("  spread %3.0f%% %2.0f yr wow %3.0f%%: %.0f dB, %.2f dB, %.1f %%\n", A[k][0] * 100, A[k][1], A[k][2] * 100, d > 0 ? 10 * log10(d / (n - FS)) - db(rms(l, FS, n - 128)) : -240, 10 * log10(a / b), far[k]);
     }
-    check(same[0] == 0 && same[4] == 0, "0 keeps both sides identical"); check(far[5] > 1, "old tape fails on one side at a time"); check(bal < 1, "the image stays centred on average");
+    check(same[0] == 0 && same[4] == 0, "25 keeps both sides identical"); check(far[5] > 1, "old tape fails on one side at a time"); check(bal < 1, "the image stays centred on average");
 }
 static void c_switches(void) {
     puts("60 years, Drops and Snags: dips below -6 dB per minute, largest pitch jump in cents (wow off)"); int d[4]; double pk[4], b;
@@ -321,10 +321,17 @@ static void c_limiter(void) {
 }
 static void c_mono(void) {
     puts("noise and crackle, silent input: left against right by Spread"); int n = FS * 4, ok = 1; float *x = buf(n), *l = buf(n), *r = buf(n);
-    for (int k = 0; k < 3; k++) { genloss_t *e = plain(); gl_set(e, GL_GATE, 0); gl_set(e, GL_NOISE, .6f); gl_set(e, GL_CRACKLE, .7f); gl_set(e, GL_SPREAD, k * .5f); gl_reset(e); go(e, x, l, r, n); double A = 0, B = 0, M = 0; int same = 1;
+    for (int k = 0; k < 3; k++) { genloss_t *e = plain(); gl_set(e, GL_GATE, 0); gl_set(e, GL_NOISE, .6f); gl_set(e, GL_CRACKLE, .7f); gl_set(e, GL_SPREAD, .25f + k * .375f); gl_reset(e); go(e, x, l, r, n); double A = 0, B = 0, M = 0; int same = 1;
         for (int i = FS; i < n - 128; i++) { A += l[i] * l[i]; B += r[i] * r[i]; M += l[i] * r[i]; same &= l[i] == r[i]; }
-        printf("  Spread %3d: likeness %.3f, balance %+.2f dB\n", k * 50, M / sqrt(A * B), 10 * log10(A / B)); if ((k == 0) != same || fabs(10 * log10(A / B)) > .5) ok = 0; if (k == 2 && M / sqrt(A * B) > .2) ok = 0; }
-    check(ok, "mono at 0, wide at 100, as loud on both sides");
+        printf("  Spread %3.0f: likeness %.3f, balance %+.2f dB\n", 25 + k * 37.5, M / sqrt(A * B), 10 * log10(A / B)); if ((k == 0) != same || fabs(10 * log10(A / B)) > .5) ok = 0; if (k == 2 && M / sqrt(A * B) > .2) ok = 0; }
+    check(ok, "mono at 25, wide at 100, as loud on both sides");
+    puts("a wide stereo input, all of the tape on (Mix 100): what is left of the difference between the sides, dB, by Spread; then Mix 0"); float *y = buf(n), *a = buf(n), *b = buf(n); pink(x, n, .1); pink(y, n, .1); double d[5]; static const float S[5] = {0, .05f, .125f, .25f, 0};
+    for (int k = 0; k < 5; k++) { genloss_t *e = plain(); gl_set(e, GL_AGE, 50); gl_set(e, GL_NOISE, .3f); gl_set(e, GL_CRACKLE, .3f); gl_set(e, GL_WOW, .3f); gl_set(e, GL_SUSTAIN, .7f); gl_set(e, GL_SPREAD, S[k]); if (k == 4) gl_set(e, GL_MIX, 0); gl_reset(e);
+        for (int i = 0; i + 128 <= n; i += 128) gl_render(e, x + i, y + i, a + i, b + i, 128); double q = 0, z = 0, m = 0; for (int i = FS; i < n - 128; i++) { q += (a[i] - b[i]) * (a[i] - b[i]); z += a[i] * a[i] + b[i] * b[i]; m = fmax(m, fmax(fabs(a[i] - x[i]), fabs(b[i] - y[i]))); }
+        d[k] = 10 * log10(q / z + 1e-20); if (k < 4) printf("  Spread %4.1f: %.0f\n", S[k] * 100, d[k]); else { printf("  Mix 0, Spread 0: largest change %g\n", m); d[k] = m; } }
+    check(d[0] < -120 && d[1] < d[2] && d[2] < d[3] && d[4] == 0, "fully mono at 0, opens smoothly; Mix 0 is still the input");
+    double w = 0; for (int i = 0; i < n; i++) { x[i] = (float)(.25 * sin(2 * PI * 220 * i / FS)); y[i] = (float)(.25 * cos(2 * PI * 150 * i / FS)); } genloss_t *e = plain(); gl_set(e, GL_SPREAD, 0); for (int i = 0; i + 128 <= n; i += 128) { if (i == FS / 128 * 128) gl_set(e, GL_SPREAD, .25f); if (i == FS * 2 / 128 * 128) gl_set(e, GL_SPREAD, 0); gl_render(e, x + i, y + i, a + i, b + i, 128); }
+    for (int i = FS / 2; i < n - 128; i++) w = fmax(w, fabs(a[i] - 2 * a[i - 1] + a[i - 2])); printf("  jump from mono to stereo and back: sharpest corner %.4f\n", w); check(w < .0025, "no tick");
 }
 static void (*const CASE[])(void) = {c_null, c_noise, c_age, c_curve, c_alias, c_wow, c_flutter, c_comb, c_pump, c_filter, c_sweep, c_events, c_spread, c_switches, c_chorus, c_classic, c_ticks, c_sustain, c_silence, c_neutral, c_twins, c_presets, c_mello, c_limiter, c_mono};
 int main(int c, char **v) {

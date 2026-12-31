@@ -181,6 +181,7 @@ static void test_knobs(void) {
     api->set_param(in, "_level", "settings");
     text(in, "noise_gate", "Off", 1, "Off");
     text(in, "spread", "0.4", 2, "40%");
+    text(in, "spread", "0", 2, "Mono");
     text(in, "drops", "Off", 3, "Off");
     text(in, "snags", "Off", 4, "Off");
     text(in, "dry_type", "Chorus", 5, "Chorus");
@@ -324,6 +325,11 @@ static void test_presets(void) {
     api->set_param(b, "preset", "Radio"); api->set_param(b, "state", st);
     IS(b, "state", st); IS(b, "preset", "Wide Drift"); IS(b, "age", "33");
     api->set_param(in, "state", "{\"preset\":\"Gone\",\"age\":\"7\"}"); IS(in, "age", "7");      /* unknown name: values still land */
+
+    /* Spread from before 0.3.0 is moved to where it sounds the same, once */
+    api->set_param(b, "state", "{\"age\":\"12\",\"spread\":\"0.000\"}"); IS(b, "spread", "0.250");
+    api->set_param(b, "state", "{\"age\":\"12\",\"spread\":\"1.000\"}"); IS(b, "spread", "1.000");
+    api->set_param(b, "spread", "0"); strcpy(st2, get(b, "state")); api->set_param(b, "state", st2); IS(b, "spread", "0.000");
 
     /* junk changes nothing; the knob walks the list and stops at its ends */
     strcpy(st, get(in, "state"));
