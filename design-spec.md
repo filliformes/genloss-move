@@ -113,6 +113,15 @@ would click or need a fade. LP to BP alone would leave out HP, which his list as
 Tape stop, freeze, BENT, ramping, hum, the filters of Classic mode, and Mello's auto-wah (not among
 the 16 knobs; a sweep leaves no slot for it), vibrato, rotary, delays and reverb.
 
+## After the first feedback (0.2.0, 2026-12-30)
+
+- **Noise and crackle are mono**, as at the end of a tape. Spread opens them, at the same loudness: at 100 % they are as wide as in 0.1.0.
+- **Grit on bass with Sustain up, Gain at 0.** Not the detector: held bass is as clean at Sustain 100 as at 0. The makeup lifts the start of a spaced kick up
+  to 15 dB over full scale before Attack has closed, and the safety curve clipped it, without anti-aliasing. Now a limiter with 1.5 ms of look-ahead holds
+  the peaks at -0.9 dBFS. Energy above 800 Hz, Sustain 100, Attack 50 ms, against the same sound with nothing to clip: +18 to +20 dB before, +1 now.
+  Tried and dropped: an instant limiter and a soft knee, 6 to 10 dB worse. Cost: 1.5 ms of delay, except at Mix 0 with the filter open.
+- Still true: Sustain lifts what is quiet, so the tail of a lo-fi sample and its own grit come up by as much as 14 dB. That is the compressor.
+
 ## DSP review (2026-12-30, an independent reader plus our own probes)
 
 Fixed, each with a case in `tests/probe.c` that fails on the engine before it. Held sounds are the same (13 presets, below a tenth of a 16-bit step), except

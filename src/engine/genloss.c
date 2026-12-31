@@ -2,7 +2,7 @@
  * Author: Filliformes. License: MIT.
  *
  *   in -> Gain -> tape curve -> transport -> tape loss, dropouts -> + hiss, crackle
- *      -> Compressor -> Level -> Mix -> Filter -> safety -> out
+ *      -> Compressor -> Level -> Mix -> Filter -> limiter -> out
  *
  * The dry signal rides the same transport as the wet one, so Mix never makes a comb. Dry Type "Chorus" is the exception:
  * Mix then blends the moving tape with the same tape standing still, before the loss, and everything after hears both.
@@ -29,6 +29,9 @@
 #define MAX_SWING 0.040f                /* s: the furthest the wow may pull the sound back */
 #define SPREAD_S  0.0015f               /* s: the furthest Spread moves one side by itself */
 #define MELLO_TRIM 0.84f                /* Gain Type "Mello": -1.5 dB, its bass makes a beat that much louder */
+#define CEILING   0.9f                  /* -0.9 dBFS: where the limiter holds the peaks */
+#define AHEAD     64                    /* 1.5 ms: how early it sees them; the sound comes out that much later */
+#define ONE       (1 << 24)             /* its gain is added up in whole numbers, so that the sums never drift */
 #define CHORUS_S  0.007f                /* s: the moving tape runs this much late in Dry Type "Chorus", or it would flange */
 
 const gl_param_t GL_INFO[GL_COUNT] = {
@@ -165,7 +168,7 @@ struct genloss {
     float cl, cl_ph, cl_inc, cl_x[2], cl_hold[2];
 
     /* noise */
-    float hiss, hiss_a, hiss_n, hlp[2], gate, gate_up, gate_down;
+    float hiss, hiss_a, hiss_n, wide, same, hlp[2],  gate, gate_up, gate_down;
     int   gate_hold, gate_n;
     float ck_env, ck_dec, ck_a, ck_z[2], ck_l, ck_r, ck_g, ck_rate, ck_amp;
 
@@ -175,6 +178,10 @@ struct genloss {
 
     /* mix and filter */
     ramp_t mix, move;                   /* move: how much of the moving tape against the still one */
+    float lim, lim_up;                  /* output limiter: the gain it needs, and how fast that comes back */
+    int   lim_hold, lim_n, lim_at;
+    int32_t box[2][AHEAD / 2], sum[2];  /* two moving means of 32: the gain bends, it never steps */
+    float late_out[2][AHEAD];
     float move_g, raw, lp_w, hp_w, lp_in[2];         /* lp_in: the last sample that reached the low-pass */
     svfc_t lpc[3], hpc[3]; svf_t lps[2][3], hps[2][3];
 };
@@ -347,11 +354,12 @@ static void control(genloss_t *e) {
 
     /* Noise */
     e->hiss = s[GL_NOISE] < 0.005f ? 0.0f : db2lin(gl_noise_db(s[GL_NOISE])) * e->hiss_n;
+    e->wide = sp; e->same = sqrtf(1.0f - sp * sp);      /* mono, as from a tape; Spread opens it, at the same level */
     float c = s[GL_CRACKLE];
     e->ck_rate = c < 0.005f ? 0.0f : 0.3f + 6.7f * c * sqrtf(c);
     e->ck_amp = db2lin(-45.0f + 25.0f * c);
     if (e->ck_env < 1e-4f * e->ck_amp && uni(&e->rng) < e->ck_rate * dt) {
-        float a = uni(&e->rng), pan = 0.35f * rnd(&e->rng);
+        float a = uni(&e->rng), pan = 0.35f * rnd(&e->rng) * sp;
         e->ck_env = e->ck_amp * (0.25f + 0.75f * a * a);
         e->ck_dec = expf(-1.0f / ((0.0004f + 0.0014f * uni(&e->rng)) * e->fs));
         e->ck_a = 1.0f - expf(-2 * PI * (900.0f + 2600.0f * uni(&e->rng)) / e->fs);
@@ -481,14 +489,16 @@ static void run(genloss_t *e, const float *il, const float *ir, float *ol, float
             e->ck_env *= e->ck_dec;
             ck = e->ck_z[1] * ng * e->ck_g;
         }
-        for (int c = 0; c < 2; c++) {
-            if (e->hiss > 0.0f) {
+        if (e->hiss > 0.0f) {
+            float h[2];
+            for (int c = 0; c < 2; c++) {
                 float q = rnd(&e->rng);
                 e->hlp[c] += e->hiss_a * (q - e->hlp[c]);
-                y[c] += e->hiss * ng * (0.35f * q + e->hlp[c]);
+                h[c] = e->hiss * ng * (0.35f * q + e->hlp[c]);
             }
-            y[c] += ck * (c ? e->ck_r : e->ck_l);
+            y[0] += h[0]; y[1] += h[0] * e->same + h[1] * e->wide;
         }
+        y[0] += ck * e->ck_l; y[1] += ck * e->ck_r;
 
         /* compressor: linked peak, in dB; it heard the music without the noise */
         float lv = 6.0205999f * log2f(det + 1e-6f);
@@ -516,10 +526,30 @@ static void run(genloss_t *e, const float *il, const float *ir, float *ol, float
                 for (int k = 0; k < 3; k++) v = svf(&e->lps[c][k], &e->lpc[k], v, 0);
                 o += (v - o) * e->lp_w;
             }
-            if (e->hp_w > 0.0f || e->lp_w > 0.0f) o = safety(o);
-            else if (e->raw < 1.0f) { float q = safety(o); o = q + (o - q) * e->raw; }
+            y[c] = o;
+        }
+
+        /* Limiter: Sustain lifts the start of a kick up to 15 dB over full scale before Attack has closed. Clipping it there
+         * made bass gritty. This one sees it coming, holds 12 ms (a half wave of 42 Hz) and comes back in 100. */
+        float top = fmaxf(fabsf(y[0]), fabsf(y[1])), need = top > CEILING ? CEILING / top : 1.0f;
+        if (need <= e->lim) { e->lim = need; e->lim_hold = need < 1.0f ? AHEAD + e->lim_n : 0; }
+        else {
+            if (need < 1.0f && e->lim_hold < AHEAD) e->lim_hold = AHEAD;        /* a smaller peak is still on its way out */
+            if (e->lim_hold > 0) e->lim_hold--;
+            else { e->lim += e->lim_up * (1.0f - e->lim); if (e->lim > 0.9999f) e->lim = 1.0f; }
+        }
+        int32_t v = (int32_t)(e->lim * (float)ONE);
+        const int at = e->lim_at, bx = at & (AHEAD / 2 - 1);
+        for (int k = 0; k < 2; k++) { e->sum[k] += v - e->box[k][bx]; e->box[k][bx] = v; v = e->sum[k] / (AHEAD / 2); }
+        const float gain = (float)v * (1.0f / ONE);
+        const float plain = e->hp_w > 0.0f || e->lp_w > 0.0f ? 0.0f : e->raw;           /* Mix 0, filter open: the input itself, not late */
+        for (int c = 0; c < 2; c++) {
+            float o = safety(e->late_out[c][at] * gain);
+            e->late_out[c][at] = y[c];
+            if (plain >= 1.0f) o = x[c]; else o += (x[c] - o) * plain;
             if (c) or_[i] = o; else ol[i] = o;
         }
+        e->lim_at = (at + 1) & (AHEAD - 1);
     }
 }
 
@@ -558,6 +588,8 @@ void gl_reset(genloss_t *e) {
     e->hiss_a = 1.0f - expf(-2 * PI * 4000.0f / fs);
     e->hiss_n = 1.7320508f / sqrtf(0.1225f + e->hiss_a / (2 - e->hiss_a) + 0.7f * e->hiss_a);   /* rms 1 */
     e->gate_n = (int)(0.3f * fs);
+    for (int k = 0; k < 2; k++) { for (int i = 0; i < AHEAD / 2; i++) e->box[k][i] = ONE; e->sum[k] = AHEAD / 2 * ONE; }
+    e->lim = 1.0f; e->lim_n = (int)(0.012f * fs); e->lim_up = 1.0f - expf(-1.0f / (0.1f * fs));
     e->gate_up = 1.0f - expf(-1.0f / (0.003f * fs));
     e->gate_down = 1.0f - expf(-1.0f / (0.12f * fs));
     for (int c = 0; c < 2; c++) e->fail[c].drop = e->fail[c].drop_to = e->fail[c].snag_ph = e->drop_g[c] = 1.0f;

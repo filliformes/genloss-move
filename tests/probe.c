@@ -309,7 +309,24 @@ static void c_mello(void) {
         double hold = 0, c = 0; for (int i = m / 2; i < m; i++) hold = fmax(hold, fabs(l[i] - 2 * l[i - 1] + l[i - 2])); for (int i = n - 8000; i < n - 200; i++) hold = fmax(hold, fabs(l[i] - 2 * l[i - 1] + l[i - 2])); for (int i = m; i < m + 8820; i++) c = fmax(c, fabs(l[i] - 2 * l[i - 1] + l[i - 2])); w = fmax(w, c - hold); }
     printf("  type switched on a 110 Hz tone: corner %.4f over the held one\n", w); check(w < .0025, "no tick");
 }
-static void (*const CASE[])(void) = {c_null, c_noise, c_age, c_curve, c_alias, c_wow, c_flutter, c_comb, c_pump, c_filter, c_sweep, c_events, c_spread, c_switches, c_chorus, c_classic, c_ticks, c_sustain, c_silence, c_neutral, c_twins, c_presets, c_mello};
+static void c_limiter(void) {
+    puts("clean kicks, Sustain 100: energy above 800 Hz against the same sound 24 dB lower, where nothing can clip (dB), and the peak"); int n = FS * 4, ok = 1; float *x = buf(n), *l = buf(n), *r = buf(n);
+    static const float K[3][3] = {{48, 12, .63f}, {48, 12, 1}, {90, 9, 1}};
+    for (int k = 0; k < 3; k++) { double e2[2], pk = 0;
+        for (int i = 0; i < n; i++) { int m = i % 22050; double t = m / 44100., w = m < 20000 ? 1 : .5 + .5 * cos(PI * (m - 20000) / 2050.); x[i] = (float)(.8 * (1 - exp(-t * 600)) * w * sin(2 * PI * (K[k][0] * t + 1.2 * (1 - exp(-25 * t)))) * exp(-K[k][1] * t)); }
+        for (int q = 0; q < 2; q++) { genloss_t *e = plain(); gl_set(e, GL_SUSTAIN, 1); gl_set(e, GL_ATTACK, K[k][2]); gl_set(e, GL_LEVEL, q ? 0 : -24); gl_reset(e); go(e, x, l, r, n);
+            double h[8] = {0}, c = exp(-2 * PI * 800 / FS), s = 0; for (int i = FS; i < n - 128; i++) { double v = l[i]; for (int j = 0; j < 8; j++) { h[j] += (1 - c) * (v - h[j]); v -= h[j]; } if (i > FS * 2) s += v * v; } e2[q] = 10 * log10(s + 1e-20) + (q ? 0 : 24); if (q) pk = peak(l, FS, n - 128); }
+        printf("  %2.0f Hz, attack %2.0f ms: %+.1f, peak %.3f\n", K[k][0], gl_attack_ms(K[k][2]), e2[1] - e2[0], pk); if (e2[1] - e2[0] > 3 || pk > .9001) ok = 0; }
+    check(ok, "no grit, and never over -0.9 dBFS");
+}
+static void c_mono(void) {
+    puts("noise and crackle, silent input: left against right by Spread"); int n = FS * 4, ok = 1; float *x = buf(n), *l = buf(n), *r = buf(n);
+    for (int k = 0; k < 3; k++) { genloss_t *e = plain(); gl_set(e, GL_GATE, 0); gl_set(e, GL_NOISE, .6f); gl_set(e, GL_CRACKLE, .7f); gl_set(e, GL_SPREAD, k * .5f); gl_reset(e); go(e, x, l, r, n); double A = 0, B = 0, M = 0; int same = 1;
+        for (int i = FS; i < n - 128; i++) { A += l[i] * l[i]; B += r[i] * r[i]; M += l[i] * r[i]; same &= l[i] == r[i]; }
+        printf("  Spread %3d: likeness %.3f, balance %+.2f dB\n", k * 50, M / sqrt(A * B), 10 * log10(A / B)); if ((k == 0) != same || fabs(10 * log10(A / B)) > .5) ok = 0; if (k == 2 && M / sqrt(A * B) > .2) ok = 0; }
+    check(ok, "mono at 0, wide at 100, as loud on both sides");
+}
+static void (*const CASE[])(void) = {c_null, c_noise, c_age, c_curve, c_alias, c_wow, c_flutter, c_comb, c_pump, c_filter, c_sweep, c_events, c_spread, c_switches, c_chorus, c_classic, c_ticks, c_sustain, c_silence, c_neutral, c_twins, c_presets, c_mello, c_limiter, c_mono};
 int main(int c, char **v) {
     int n = sizeof CASE / sizeof *CASE;
     if (c < 2 || !strcmp(v[1], "count")) { printf("%d\n", n); return 0; }
