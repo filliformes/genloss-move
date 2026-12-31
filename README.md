@@ -7,8 +7,10 @@ Tape drive, ageing, wow and flutter, hiss, crackle, dropouts, a pumping compress
 
 ## Install
 
-With `genloss-module.tar.gz` from the [latest release](https://github.com/filliformes/genloss-move/releases/latest). It is not in the Schwung catalog
-yet. Requires Schwung 1.9.0 or later. On the Move it used 2 to 4 % of an audio block before its last review, which made it about a fifth heavier.
+It is not in the Schwung catalog yet. Open `http://move.local:7700`, go to Modules, then **Install Custom Module**: type `filliformes/genloss-move`,
+or upload `genloss-module.tar.gz` from the [latest release](https://github.com/filliformes/genloss-move/releases/latest).
+
+Requires Schwung 1.9.0 or later. On the Move it used 2 to 4 % of an audio block before its last review, which made it about a fifth heavier.
 
 After an update, restart the Move: it keeps the version it has already loaded.
 
